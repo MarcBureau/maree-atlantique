@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Marées Atlantique 2027</title>
+<title>Marées Atlantique 2027 – V2 tirant d'eau</title>
 <style>
 :root{--bg:#0b2540;--card:#12365a;--card2:#184570;--txt:#eaf3fb;--mut:#9db9d3;--acc:#35c2e8;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}
 *{box-sizing:border-box}
@@ -50,7 +50,7 @@ svg{width:100%;height:auto;display:block}
 
 <div id="toast"></div>
 
-<header><h1>⚓ Marées Atlantique 2027<small>Ports français de la côte atlantique · sorties avant la pleine mer</small></h1></header>
+<header><h1>⚓ Marées Atlantique 2027 · V2<small><a href="v1.html" style="color:var(--acc)">← version 1 (sortie à heure fixe avant la PM)</a><br>Ports français de la côte atlantique · sorties avant la pleine mer</small></h1></header>
 <main>
   <div class="note">⚠️ Prototype : les horaires de marée sont <b>simulés</b> (modèle simplifié) pour montrer le fonctionnement. Ils ne doivent <b>pas</b> servir à naviguer. Les vraies données 2027 (SHOM) seront branchées ensuite.</div>
 
@@ -63,24 +63,27 @@ svg{width:100%;height:auto;display:block}
   </section>
 
   <section class="card">
+    <h2>Mon bateau</h2>
+    <div class="row">
+      <div><label for="draft">Tirant d'eau (m)</label><input id="draft" type="number" step="0.05" min="0" value="1.50"></div>
+      <div><label for="margin">Pied de pilote (m)</label><input id="margin" type="number" step="0.1" min="0" value="0.5"></div>
+    </div>
+    <label for="depth">Profondeur au point le plus juste de la sortie de <span id="pname"></span> (m, par rapport au zéro des cartes)</label>
+    <input id="depth" type="number" step="0.1" value="0.0">
+    <div class="note" style="margin-top:8px">⚠️ Valeur <b>non vérifiée</b> (0 m par défaut). À relever sur la carte marine ou auprès de la capitainerie : seuil, chenal, écluse, ou zone qui assèche (valeur négative). Elle est mémorisée par port sur cet appareil.</div>
+  </section>
+
+  <section class="card">
     <h2>Marées du jour</h2>
     <div id="tides"></div>
     <div id="chart" style="margin-top:8px"></div>
   </section>
 
   <section class="card">
-    <h2>2 · Ma sortie</h2>
-    <div class="row">
-      <div><label for="which">Pleine mer de référence</label><select id="which"></select></div>
-      <div><label for="off">Je sors…</label>
-        <select id="off">
-          <option value="30">½ h avant la pleine mer</option>
-          <option value="60" selected>1 h avant la pleine mer</option>
-          <option value="120">2 h avant la pleine mer</option>
-          <option value="180">3 h avant la pleine mer</option>
-        </select></div>
-    </div>
-    <div style="margin:14px 0 4px" class="mut">Heure de départ</div>
+    <h2>2 · Quand puis-je sortir ?</h2>
+    <label for="which">Pleine mer de référence</label><select id="which"></select>
+    <div id="verdict" style="margin:12px 0 4px" class="mut"></div>
+    <div class="mut" style="margin-top:10px">Départ au plus tôt</div>
     <div class="big" id="dep">—</div>
     <div class="mut" id="depsub"></div>
     <div class="row" style="margin-top:12px">
@@ -158,6 +161,7 @@ function refresh(){
   const ev=events(p,t0-2*LUN,t1+2*LUN);
   const day=ev.filter(e=>e.t>=t0&&e.t<t1);
   state={p,ds,ev,day,t0};
+  $('pname').textContent=p[0];$('depth').value=localStorage.getItem(dk())||'0.0';
   // tableau
   $("tides").innerHTML="<table><tr><th></th><th>Heure</th><th>Hauteur</th><th>Coef.</th></tr>"+
    day.map(e=>`<tr class="${e.type==="PM"?"hw":"lw"}"><td>${e.type==="PM"?"▲ Pleine mer":"▼ Basse mer"}</td><td>${hhmm(e.t)}</td><td>${e.h.toFixed(2)} m</td><td>${e.type==="PM"?e.c:""}</td></tr>`).join("")+"</table>";
@@ -176,18 +180,33 @@ function chart(){
   let g="";for(let i=0;i<=24;i+=3)g+=`<text x="${X(t0+i*H)}" y="${Hh-6}" fill="#9db9d3" font-size="11" text-anchor="middle">${i}h</text>`;
   const dots=day.map(e=>`<circle cx="${X(e.t)}" cy="${Y(e.h)}" r="4" fill="${e.type==="PM"?"#35c2e8":"#9db9d3"}"/><text x="${X(e.t)}" y="${Y(e.h)+(e.type==="PM"?-9:16)}" fill="#eaf3fb" font-size="11" text-anchor="middle">${hhmm(e.t)}</text>`).join("");
   const dp=state.dep?`<line x1="${X(state.dep)}" x2="${X(state.dep)}" y1="${pad-8}" y2="${Hh-pad}" stroke="#4ade80" stroke-dasharray="4 3"/><text x="${X(state.dep)}" y="${pad-12}" fill="#4ade80" font-size="11" text-anchor="middle">départ ${hhmm(state.dep)}</text>`:"";
-  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${Hh}"><path d="${d}L${X(t0+24*H)} ${Hh-pad}L${X(t0)} ${Hh-pad}Z" fill="#35c2e822"/><path d="${d}" fill="none" stroke="#35c2e8" stroke-width="2.5"/>${g}${dots}${dp}</svg>`;
+  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${Hh}"><path d="${d}L${X(t0+24*H)} ${Hh-pad}L${X(t0)} ${Hh-pad}Z" fill="#35c2e822"/><path d="${d}" fill="none" stroke="#35c2e8" stroke-width="2.5"/>${g}${dots}${dp}${state.hmin!=null&&state.hmin>mn&&state.hmin<mx?`<line x1="${pad}" x2="${W-pad}" y1="${Y(state.hmin)}" y2="${Y(state.hmin)}" stroke="#fbbf24" stroke-dasharray="5 4"/><text x="${W-pad}" y="${Y(state.hmin)-4}" fill="#fbbf24" font-size="11" text-anchor="end">niveau mini ${state.hmin.toFixed(2)} m</text>`:""}</svg>`;
 }
 function plan(){
-  const sel=+$("which").value; if(!sel){$("dep").textContent="—";state.dep=null;return}
-  const dep=sel-(+$("off").value)*60e3; state.dep=dep; state.pm=sel;
-  $("dep").textContent=hhmm(dep);
-  const o=+$("off").value;
-  $("depsub").textContent=`${o===30?"½ h":o/60+" h"} avant la pleine mer de ${hhmm(sel)} · alerte à ${hhmm(dep-15*60e3)}`;
+  const sel=+$("which").value; state.dep=null; state.hmin=null;
+  if(!sel){$("dep").textContent="—";$("verdict").textContent="";chart();return}
+  const need=(+$("draft").value)+(+$("margin").value)-(+$("depth").value);
+  state.hmin=need; state.pm=sel;
+  const ev=state.ev, pmH=heightAt(ev,sel), v=$("verdict");
+  if(need>pmH){ // jamais assez d'eau
+    v.innerHTML=`<b style="color:var(--bad)">Pas assez d'eau à cette pleine mer</b> : il faut ${need.toFixed(2)} m, la marée n'atteint que ${pmH.toFixed(2)} m.`;
+    $("dep").textContent="—";$("depsub").textContent="";chart();return}
+  let t=sel; while(heightAt(ev,t-60e3)>=need&&t>sel-8*H)t-=60e3; // montée : premier instant où h ≥ besoin
+  let u=sel; while(heightAt(ev,u+60e3)>=need&&u<sel+8*H)u+=60e3;
+  const always=heightAt(ev,sel-7*H)>=need;
+  state.dep=always?null:t; state.until=u;
+  const dm=Math.round((sel-t)/60e3), f=m=>Math.floor(m/60)+" h "+String(m%60).padStart(2,"0");
+  v.innerHTML=`Hauteur d'eau nécessaire : <b>${need.toFixed(2)} m</b> (tirant d'eau + pied de pilote − profondeur du point juste). PM : ${pmH.toFixed(2)} m.`;
+  const veille=fmtD.format(t)<state.ds?" (la veille)":"";
+  $("dep").textContent=always?"À toute heure":hhmm(t)+veille;
+  $("depsub").innerHTML=always?"Autour de cette pleine mer, l'eau est suffisante en permanence : pas de contrainte d'horaire.":`Soit <b>${f(dm)}</b> avant la pleine mer de ${hhmm(sel)} · vous pouvez rentrer jusqu'à ${hhmm(u)} · alerte à ${hhmm(t-15*60e3)}`;
   chart(); meteo();
 }
 ["port","date"].forEach(i=>$(i).onchange=refresh);
-["which","off"].forEach(i=>$(i).onchange=plan);
+$("which").onchange=plan;
+const dk=()=>"depth:"+PORTS[+$("port").value][0];
+$("depth").oninput=()=>{localStorage.setItem(dk(),$("depth").value);plan()};
+["draft","margin"].forEach(i=>{$(i).value=localStorage.getItem(i)||$(i).value;$(i).oninput=()=>{localStorage.setItem(i,$(i).value);plan()}});
 
 // ---------- Alertes ----------
 let alerts=JSON.parse(localStorage.getItem("alerts")||"[]");
@@ -207,7 +226,7 @@ async function addAlert(at,label,msg){
   alerts.push({at,label,msg,done:false});saveAlerts();
 }
 $("setalert").onclick=()=>{
-  if(!state.dep)return;
+  if(!state.dep){alert("Pas de départ à alerter : l'eau est suffisante à toute heure, ou insuffisante ce jour-là.");return}
   const at=state.dep-15*60e3;
   if(at<Date.now()){alert("Cette heure est déjà passée (la date choisie est dans le futur ? Vérifiez le jour).");return}
   addAlert(at,`${state.p[0]} · ${new Date(at).toLocaleString("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short",timeStyle:"short"})} (départ ${hhmm(state.dep)})`,`Départ dans 15 min (${hhmm(state.dep)}) depuis ${state.p[0]} — PM à ${hhmm(state.pm)}`);
