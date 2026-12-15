@@ -11,6 +11,7 @@ body{margin:0;font:16px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;
 header{padding:18px 16px 8px;max-width:760px;margin:auto}
 h1{margin:0;font-size:1.5rem}
 h1 small{display:block;font-size:.8rem;color:var(--mut);font-weight:400}
+main>*{min-width:0}
 main{max-width:760px;margin:auto;padding:8px 16px 60px;display:grid;gap:14px}
 .card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 4px 14px #0004}
 .card h2{margin:0 0 10px;font-size:1.05rem;color:var(--acc)}
@@ -40,7 +41,9 @@ body.night{--bg:#0d0000;--card:#260808;--card2:#3a0f0f;--txt:#ff8a75;--mut:#c058
 .night select,.night input,.night button.sec{border-color:#6a2020}
 .night button{color:#1a0000}.night button.sec{color:var(--txt)}
 .night #login{background:#0d0000}
-#sos{position:fixed;right:14px;bottom:14px;width:auto;background:#dc2626;color:#fff;font-size:1.05rem;padding:14px 18px;border-radius:999px;box-shadow:0 4px 16px #0008;z-index:40}
+#sosbar{position:sticky;top:0;z-index:45;background:#071a2e;padding:8px 12px;box-shadow:0 2px 10px #0008}.night #sosbar{background:#0d0000}
+#sos{display:block;max-width:760px;margin:auto;background:#dc2626;color:#fff;font-size:1.15rem;padding:14px;border-radius:12px;letter-spacing:.03em}
+table.wt td,table.wt th{text-align:center;padding:6px 2px;font-size:.85rem}table.wt tr.d td{background:#35c2e826}
 .night #sos{background:#b91c1c;color:#fff}
 #sosm{position:fixed;inset:0;background:#000d;z-index:70;display:none;overflow:auto;padding:14px}
 #sosm .box{background:var(--card);max-width:560px;margin:auto;border-radius:18px;padding:18px;display:grid;gap:10px;border:2px solid #dc2626}
@@ -62,7 +65,7 @@ details summary{cursor:pointer;color:var(--acc);font-weight:700}
 </form></div>
 
 <div id="toast"></div>
-<button id="sos">🆘 Détresse</button>
+<div id="sosbar"><button id="sos">🆘 DÉTRESSE · appeler le CROSS 196</button></div>
 <div id="sosm"><div class="box">
   <h2 style="color:#f87171;margin:0">🆘 En détresse en mer</h2>
   <a class="btn red" href="tel:196">📞 Appeler le CROSS — 196</a>
@@ -142,7 +145,11 @@ details summary{cursor:pointer;color:var(--acc);font-weight:700}
 
   <section class="card">
     <h2>3 · Météo à l'heure de départ</h2>
-    <div id="meteo" class="mut">Chargement…</div>
+    <label for="range">Plage affichée à partir de l'heure de départ</label>
+    <select id="range"><option value="6">6 heures</option><option value="12" selected>12 heures</option><option value="24">24 heures</option><option value="48">48 heures</option></select>
+    <div id="meteo" class="mut" style="margin-top:10px">Chargement…</div>
+    <div id="htable"></div>
+    <a class="btn" style="margin-top:10px;background:var(--card2);color:var(--txt)" href="https://www.windguru.cz/" target="_blank" rel="noopener">💨 Ouvrir Windguru (prévisions détaillées par spot) ↗</a>
     <a class="btn" style="margin-top:10px" href="https://meteofrance.com/meteo-marine" target="_blank" rel="noopener">🌊 Bulletin Météo-France Marine (officiel) ↗</a>
     <p class="mut" style="margin-bottom:0">Le bulletin officiel (coup de vent, état de la mer, tendance) s'ouvre sur le site de Météo-France. Choisissez la zone côtière de votre port. Les chiffres ci-dessus viennent d'un modèle Open-Meteo : utile mais pas officiel.</p>
   </section>
@@ -261,6 +268,7 @@ function plan(){
 }
 ["port","date"].forEach(i=>$(i).onchange=refresh);
 ["which","off","lead"].forEach(i=>$(i).onchange=plan);
+$("range").onchange=meteo;
 
 // ---------- Alertes ----------
 let alerts=JSON.parse(localStorage.getItem("alerts")||"[]");
@@ -292,6 +300,8 @@ drawAlerts();
 // ---------- Météo (Open-Meteo, gratuit) ----------
 const WC={0:"☀️ Dégagé",1:"🌤️ Peu nuageux",2:"⛅ Nuageux",3:"☁️ Couvert",45:"🌫️ Brouillard",48:"🌫️ Brouillard",51:"🌦️ Bruine",53:"🌦️ Bruine",55:"🌦️ Bruine",61:"🌧️ Pluie",63:"🌧️ Pluie",65:"🌧️ Pluie forte",80:"🌦️ Averses",81:"🌦️ Averses",82:"⛈️ Fortes averses",95:"⛈️ Orage"};
 const dirs=["N","NE","E","SE","S","SO","O","NO"];
+const dirsF=["Nord","Nord-Est","Est","Sud-Est","Sud","Sud-Ouest","Ouest","Nord-Ouest"];
+const arrow=d=>`<span style="display:inline-block;transform:rotate(${Math.round(d)+180}deg)">↑</span>`;
 let mseq=0;
 async function meteo(){
   const my=++mseq,{p,dep}=state; if(!dep)return;
@@ -315,11 +325,16 @@ async function meteo(){
     $("meteo").innerHTML=`${head}<div class="w">
       <div>${WC[hr.weathercode[idx]]||"—"}<b>${hr.temperature_2m[idx]}°C</b><span class="mut">air</span></div>
       <div>🌊 Eau<b>${sst!=null?sst.toFixed(1)+"°C":"—"}</b><span class="mut">température mer</span></div>
-      <div>Vent<b>${Math.round(wind)} nds ${dirs[Math.round(hr.winddirection_10m[idx]/45)%8]}</b></div>
+      <div>Vent venant du<b>${arrow(hr.winddirection_10m[idx])} ${dirsF[Math.round(hr.winddirection_10m[idx]/45)%8]}</b><span class="mut">${Math.round(hr.winddirection_10m[idx])}° · ${Math.round(wind)} nds</span></div>
       <div>Rafales<b style="color:${col}">${Math.round(g)} nds</b></div>
       <div>Pluie<b>${hr.precipitation_probability[idx]??"—"} %</b></div>
       <div>Houle/vagues<b>${wave!=null?wave.toFixed(1)+" m":"—"}</b></div></div>
-      <p class="mut" style="margin-bottom:0">Source : Open-Meteo. Vert &lt; 22 nds de rafales · orange 22-33 · rouge ≥ 34.</p>`;
+      <p class="mut" style="margin-bottom:0">Vert &lt; 22 nds de rafales · orange 22-33 · rouge ≥ 34.</p>`;
+    const N=+$("range").value, rows=[];
+    for(let i=idx;i<Math.min(idx+N,hr.time.length);i++){
+      const gg=hr.windgusts_10m[i],c=gg>=34?"var(--bad)":gg>=22?"var(--warn)":"var(--ok)",w=m&&m.hourly?m.hourly:{};
+      rows.push(`<tr class="${i===idx?"d":""}"><td>${hr.time[i].slice(11,13)}h</td><td>${arrow(hr.winddirection_10m[i])} ${dirs[Math.round(hr.winddirection_10m[i]/45)%8]}</td><td>${Math.round(hr.windspeed_10m[i])}</td><td style="color:${c}">${Math.round(gg)}</td><td>${Math.round(hr.temperature_2m[i])}°</td><td>${w.sea_surface_temperature&&w.sea_surface_temperature[i]!=null?w.sea_surface_temperature[i].toFixed(1)+"°":"—"}</td><td>${w.wave_height&&w.wave_height[i]!=null?w.wave_height[i].toFixed(1):"—"}</td><td>${hr.precipitation_probability[i]??"—"}%</td></tr>`)}
+    $("htable").innerHTML=`<h3 style="margin:14px 0 6px;font-size:.95rem">Évolution heure par heure</h3><div style="overflow-x:auto"><table class="wt"><tr><th>Heure</th><th>Vent</th><th>nds</th><th>Raf.</th><th>Air</th><th>Eau</th><th>Vagues m</th><th>Pluie</th></tr>${rows.join("")}</table></div>`;
   }catch(e){if(my===mseq)$("meteo").textContent="Météo indisponible (connexion ?)."}
 }
 refresh();
