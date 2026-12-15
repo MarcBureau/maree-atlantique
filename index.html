@@ -83,8 +83,15 @@ svg{width:100%;height:auto;display:block}
     <div style="margin:14px 0 4px" class="mut">Heure de départ</div>
     <div class="big" id="dep">—</div>
     <div class="mut" id="depsub"></div>
+    <label for="lead">M'alerter avant le départ</label>
+    <select id="lead">
+      <option value="15" selected>15 minutes avant</option>
+      <option value="30">30 minutes avant</option>
+      <option value="45">45 minutes avant</option>
+      <option value="60">1 heure avant</option>
+    </select>
     <div class="row" style="margin-top:12px">
-      <button id="setalert">🔔 M'alerter 15 min avant</button>
+      <button id="setalert">🔔 Créer l'alerte</button>
       <button id="test" class="sec">Tester l'alerte (10 s)</button>
     </div>
     <div id="alerts" style="margin-top:10px"></div>
@@ -183,11 +190,11 @@ function plan(){
   const dep=sel-(+$("off").value)*60e3; state.dep=dep; state.pm=sel;
   $("dep").textContent=hhmm(dep);
   const o=+$("off").value;
-  $("depsub").textContent=`${o===30?"½ h":o/60+" h"} avant la pleine mer de ${hhmm(sel)} · alerte à ${hhmm(dep-15*60e3)}`;
+  $("depsub").textContent=`${o===30?"½ h":o/60+" h"} avant la pleine mer de ${hhmm(sel)} · alerte à ${hhmm(dep-(+$("lead").value)*60e3)}`;
   chart(); meteo();
 }
 ["port","date"].forEach(i=>$(i).onchange=refresh);
-["which","off"].forEach(i=>$(i).onchange=plan);
+["which","off","lead"].forEach(i=>$(i).onchange=plan);
 
 // ---------- Alertes ----------
 let alerts=JSON.parse(localStorage.getItem("alerts")||"[]");
@@ -208,9 +215,9 @@ async function addAlert(at,label,msg){
 }
 $("setalert").onclick=()=>{
   if(!state.dep)return;
-  const at=state.dep-15*60e3;
+  const lead=+$("lead").value, at=state.dep-lead*60e3;
   if(at<Date.now()){alert("Cette heure est déjà passée (la date choisie est dans le futur ? Vérifiez le jour).");return}
-  addAlert(at,`${state.p[0]} · ${new Date(at).toLocaleString("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short",timeStyle:"short"})} (départ ${hhmm(state.dep)})`,`Départ dans 15 min (${hhmm(state.dep)}) depuis ${state.p[0]} — PM à ${hhmm(state.pm)}`);
+  addAlert(at,`${state.p[0]} · ${new Date(at).toLocaleString("fr-FR",{timeZone:"Europe/Paris",dateStyle:"short",timeStyle:"short"})} (départ ${hhmm(state.dep)})`,`Départ dans ${lead===60?"1 h":lead+" min"} (${hhmm(state.dep)}) depuis ${state.p[0]} — PM à ${hhmm(state.pm)}`);
 };
 $("test").onclick=()=>addAlert(Date.now()+10e3,"Test d'alerte (10 s)","Ceci est un test : l'alerte fonctionne ✅");
 setInterval(()=>{let ch=false;alerts.forEach(a=>{if(!a.done&&a.at<=Date.now()){a.done=true;ring(a.msg);ch=true}});if(ch)saveAlerts()},3000);
@@ -228,19 +235,20 @@ async function meteo(){
     const base=`latitude=${p[1]}&longitude=${p[2]}&timezone=Europe%2FParis&wind_speed_unit=kn&forecast_days=16`;
     const [f,m]=await Promise.all([
       fetch(`https://api.open-meteo.com/v1/forecast?${base}&hourly=temperature_2m,precipitation_probability,weathercode,windspeed_10m,windgusts_10m,winddirection_10m`).then(r=>r.json()),
-      fetch(`https://marine-api.open-meteo.com/v1/marine?${base}&hourly=wave_height`).then(r=>r.json()).catch(()=>null)]);
+      fetch(`https://marine-api.open-meteo.com/v1/marine?${base}&hourly=wave_height,sea_surface_temperature`).then(r=>r.json()).catch(()=>null)]);
     if(my!==mseq)return;
     const hr=f.hourly;
     let idx;
     if(ok){const key=new Date(dep).toLocaleString("sv-SE",{timeZone:"Europe/Paris"}).slice(0,13).replace(" ","T");idx=hr.time.findIndex(t=>t.startsWith(key));}
     else{const key=new Date().toLocaleString("sv-SE",{timeZone:"Europe/Paris"}).slice(0,13).replace(" ","T");idx=hr.time.findIndex(t=>t.startsWith(key));}
     if(idx<0)idx=0;
-    const wave=m&&m.hourly?m.hourly.wave_height[idx]:null;
+    const wave=m&&m.hourly?m.hourly.wave_height[idx]:null, sst=m&&m.hourly?m.hourly.sea_surface_temperature[idx]:null;
     const head=ok?`Prévision pour ${hhmm(dep)} à ${p[0]}`:`<div class="note" style="margin-bottom:10px">La prévision météo n'est disponible que 16 jours à l'avance. Pour le ${state.ds}, elle s'affichera automatiquement à l'approche de la date. En attendant : conditions actuelles à ${p[0]}.</div>`;
     const wind=hr.windspeed_10m[idx],g=hr.windgusts_10m[idx];
     const col=g>=34?"var(--bad)":g>=22?"var(--warn)":"var(--ok)";
     $("meteo").innerHTML=`${head}<div class="w">
-      <div>${WC[hr.weathercode[idx]]||"—"}<b>${hr.temperature_2m[idx]}°C</b></div>
+      <div>${WC[hr.weathercode[idx]]||"—"}<b>${hr.temperature_2m[idx]}°C</b><span class="mut">air</span></div>
+      <div>🌊 Eau<b>${sst!=null?sst.toFixed(1)+"°C":"—"}</b><span class="mut">température mer</span></div>
       <div>Vent<b>${Math.round(wind)} nds ${dirs[Math.round(hr.winddirection_10m[idx]/45)%8]}</b></div>
       <div>Rafales<b style="color:${col}">${Math.round(g)} nds</b></div>
       <div>Pluie<b>${hr.precipitation_probability[idx]??"—"} %</b></div>
